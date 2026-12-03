@@ -62,6 +62,53 @@ static int modo_alambrico = 0;
 #define TEX_HEIGHT 128
 static GLuint textura_id;
 
+//Luces escenari
+const GLfloat luz_luna_ambient[] = {0.18f, 0.22f, 0.32f, 1.0f};
+const GLfloat luz_luna_diffuse[]  = {0.55f, 0.65f, 0.85f, 1.0f};
+const GLfloat luz_luna_specular[] = {0.40f, 0.45f, 0.60f, 1.0f};
+const GLfloat luz_luna_pos[]      = {8.0f, 15.0f, 10.0f, 1.0f};
+
+//Gl_light 1:reflectando
+const GLfloat luz_villano_ambient[]  = {0.15f, 0.08f, 0.02f, 1.0f};
+const GLfloat luz_villano_diffuse[]  = {1.00f, 0.65f, 0.25f, 1.0f};
+const GLfloat luz_villano_specular[] = {0.80f, 0.50f, 0.20f, 1.0f};
+const GLfloat luz_villano_pos[]      = {0.0f, 5.5f, -7.5f, 1.0f};
+const GLfloat luz_villano_dir[]      = {0.0f, -0.6f, -1.0f};  
+
+//Materiales de los objetos alrededor
+//reflexion de la nieve
+const GLfloat nieve_ambient[]   = {0.45f, 0.50f, 0.60f, 1.0f};
+const GLfloat nieve_diffuse[]   = {0.88f, 0.92f, 0.98f, 1.0f};
+const GLfloat nieve_specular[]  = {0.60f, 0.65f, 0.75f, 1.0f};
+
+//Verde oscuro para los pinos
+const GLfloat pino_ambient[]    = {0.05f, 0.18f, 0.07f, 1.0f};
+const GLfloat pino_diffuse[]    = {0.10f, 0.42f, 0.16f, 1.0f};
+
+//Troncos
+const GLfloat madera_ambient[]  = {0.22f, 0.12f, 0.05f, 1.0f};
+const GLfloat madera_diffuse[]  = {0.48f, 0.26f, 0.10f, 1.0f};
+
+//Trineo
+const GLfloat trineo_rojo_amb[] = {0.35f, 0.04f, 0.04f, 1.0f};
+const GLfloat trineo_rojo_dif[] = {0.85f, 0.10f, 0.10f, 1.0f};
+
+//texturas nuevas
+static GLuint tex_nieve_id;
+static GLuint tex_caramelo_id;
+static GLuint tex_madera_id;
+
+//Monticulos de nieve (se puede cubrir)
+#define MONTICULOS_TOTAL 6
+const float pos_monticulos[MONTICULOS_TOTAL][2] = {
+    {-4.5f,  6.5f},
+    { 4.5f,  5.5f},
+    {-2.0f,  1.5f},
+    { 3.5f, -1.0f},
+    {-5.0f, -4.0f},
+    { 2.0f, -5.5f}
+};
+
 #define Total_Puntos 83
 
 //Estructuras
@@ -440,6 +487,15 @@ void keyboard(unsigned char key, int x, int y);
 void specialKeys(int key, int x, int y);
 void init(void);
 
+//agregadas 03/12
+void cargar_texturas_entorno(void);
+void dibuja_suelo_nieve(void);
+void dibuja_monticulo(float x, float z, float radio);
+void dibuja_pino(float x, float z, float escala);
+void dibuja_baston(float x, float z, float rot);
+void dibuja_trineo(float x, float z);
+void dibuja_escenario(void);
+void dibuja_pumpkinhead(void);
 
 //vertices con sus coordenadas base
 //xBase e yBase representan el rostro neutral
@@ -1256,60 +1312,314 @@ void dibuja_rostro(void)
     glEnd();
 }
 
-//Display
+void cargar_texturas_entorno(void)
+{
+    GLubyte img_nieve[64][64][3];
+    GLubyte img_caramelo[64][64][3];
+    GLubyte img_madera[64][64][3];
 
+    for (int i = 0; i < 64; i++) {
+        for (int j = 0; j < 64; j++) {
+            //1 Nieve blanca azulada
+            int brillo = ((i * 17 + j * 31) % 11 == 0) ? 255 : 225 + ((i + j) % 15);
+            if (brillo > 255) brillo = 255;
+            img_nieve[i][j][0] = (GLubyte)(brillo - 10);
+            img_nieve[i][j][1] = (GLubyte)(brillo - 5);
+            img_nieve[i][j][2] = (GLubyte)brillo;
+
+            //2 Baston
+            int franja = ((i + j) / 8) % 2;
+            img_caramelo[i][j][0] = 240;
+            img_caramelo[i][j][1] = franja ? 30 : 240;
+            img_caramelo[i][j][2] = franja ? 30 : 240;
+
+            //3 Madera 
+            int veta = 90 + (int)(20.0f * sinf(i * 0.4f)) + ((j * 3) % 12);
+            img_madera[i][j][0] = (GLubyte)veta;
+            img_madera[i][j][1] = (GLubyte)(veta * 0.55f);
+            img_madera[i][j][2] = (GLubyte)(veta * 0.25f);
+        }
+    }
+
+    //textura nieve OpenGL y repeticion
+    glGenTextures(1, &tex_nieve_id);
+    glBindTexture(GL_TEXTURE_2D, tex_nieve_id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 64, 64, 0, GL_RGB, GL_UNSIGNED_BYTE, img_nieve);
+
+    //textura baston
+    glGenTextures(1, &tex_caramelo_id);
+    glBindTexture(GL_TEXTURE_2D, tex_caramelo_id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 64, 64, 0, GL_RGB, GL_UNSIGNED_BYTE, img_caramelo);
+
+    //textura madera trineo
+    glGenTextures(1, &tex_madera_id);
+    glBindTexture(GL_TEXTURE_2D, tex_madera_id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 64, 64, 0, GL_RGB, GL_UNSIGNED_BYTE, img_madera);
+}
+
+// Piso de nieve el principal
+void dibuja_suelo_nieve(void)
+{
+    glEnable(GL_LIGHTING);
+    glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, nieve_ambient);
+    glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, nieve_diffuse);
+    glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, nieve_specular);
+    glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 20.0f);
+
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, tex_nieve_id);
+    glTexEnvf(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+
+    //la textura se repite
+    glBegin(GL_QUADS);
+        glNormal3f(0.0f, 1.0f, 0.0f); 
+        glTexCoord2f(0.0f, 0.0f);   glVertex3f(-13.0f, 0.0f,  13.0f);
+        glTexCoord2f(10.0f, 0.0f);  glVertex3f( 13.0f, 0.0f,  13.0f);
+        glTexCoord2f(10.0f, 10.0f); glVertex3f( 13.0f, 0.0f, -13.0f);
+        glTexCoord2f(0.0f, 10.0f);  glVertex3f(-13.0f, 0.0f, -13.0f);
+    glEnd();
+
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_LIGHTING);
+}
+
+//Monticulo de nievele
+void dibuja_monticulo(float x, float z, float radio)
+{
+    glEnable(GL_LIGHTING);
+    glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, nieve_ambient);
+    glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, nieve_diffuse);
+
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, tex_nieve_id);
+
+    glPushMatrix();
+        glTranslatef(x, 0.0f, z);
+        glScalef(1.2f, 0.75f, 1.0f); 
+        glutSolidSphere(radio, 18, 14);
+    glPopMatrix();
+
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_LIGHTING);
+}
+
+// Pino navideño 
+void dibuja_pino(float x, float z, float escala)
+{
+    glEnable(GL_LIGHTING);
+    glPushMatrix();
+        glTranslatef(x, 0.0f, z);
+        glScalef(escala, escala, escala);
+
+        //parte del tronco
+        glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, madera_ambient);
+        glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, madera_diffuse);
+        glPushMatrix();
+            glRotatef(-90.0f, 1.0f, 0.0f, 0.0f);
+            glutSolidCone(0.35, 1.2, 12, 4);
+        glPopMatrix();
+
+        //hojas apilados hacia arriba
+        glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, pino_ambient);
+        glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, pino_diffuse);
+        for (int nivel = 0; nivel < 3; nivel++) {
+            glPushMatrix();
+                glTranslatef(0.0f, 0.8f + nivel * 0.75f, 0.0f);
+                glRotatef(-90.0f, 1.0f, 0.0f, 0.0f);
+                glutSolidCone(1.1f - nivel * 0.25f, 1.4f, 14, 4);
+            glPopMatrix();
+        }
+
+        //Esferas decorando
+        GLfloat luz_esfera1[] = {0.9f, 0.1f, 0.1f, 1.0f}; //roja
+        GLfloat luz_esfera2[] = {0.9f, 0.8f, 0.1f, 1.0f}; //dorada
+        glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, luz_esfera1);
+        glPushMatrix(); glTranslatef(0.65f, 1.1f, 0.3f); glutSolidSphere(0.12, 8, 8); glPopMatrix();
+        glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, luz_esfera2);
+        glPushMatrix(); glTranslatef(-0.50f, 1.8f, 0.4f); glutSolidSphere(0.12, 8, 8); glPopMatrix();
+        
+        //Apaga la emision
+        glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, sin_emission);
+    glPopMatrix();
+    glDisable(GL_LIGHTING);
+}
+
+//Baston caramelo
+void dibuja_baston(float x, float z, float rot)
+{
+    glEnable(GL_LIGHTING);
+    glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, nieve_ambient);
+    glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, nieve_diffuse);
+
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, tex_caramelo_id);
+
+    glPushMatrix();
+        glTranslatef(x, 0.0f, z);
+        glRotatef(rot, 0.0f, 1.0f, 0.0f);
+
+        //Palo
+        glPushMatrix();
+            glTranslatef(0.0f, 0.9f, 0.0f);
+            glScalef(0.16f, 1.8f, 0.16f);
+            glutSolidCube(1.0);
+        glPopMatrix();
+
+        //Curva del baston
+        glPushMatrix();
+            glTranslatef(0.22f, 1.8f, 0.0f);
+            glutSolidTorus(0.08, 0.22, 10, 14);
+        glPopMatrix();
+    glPopMatrix();
+
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_LIGHTING);
+}
+
+//Trineo 
+void dibuja_trineo(float x, float z)
+{
+    glEnable(GL_LIGHTING);
+    glPushMatrix();
+        glTranslatef(x, 0.0f, z);
+
+        //patines inferiores
+        glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, luz_luna_ambient);
+        glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, luz_luna_specular);
+        for (int lado = -1; lado <= 1; lado += 2) {
+            glPushMatrix();
+                glTranslatef(lado * 0.75f, 0.12f, 0.0f);
+                glScalef(0.10f, 0.12f, 2.4f);
+                glutSolidCube(1.0);
+            glPopMatrix();
+        }
+
+        //Cabina y el respaldo 
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, tex_madera_id);
+        glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, trineo_rojo_amb);
+        glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, trineo_rojo_dif);
+
+        glPushMatrix();
+            glTranslatef(0.0f, 0.45f, 0.0f);
+            glScalef(1.5f, 0.55f, 2.0f);
+            glutSolidCube(1.0);
+        glPopMatrix();
+
+        glPushMatrix();
+            glTranslatef(0.0f, 0.85f, 0.85f);
+            glScalef(1.5f, 0.65f, 0.25f);
+            glutSolidCube(1.0);
+        glPopMatrix();
+        glDisable(GL_TEXTURE_2D);
+    glPopMatrix();
+    glDisable(GL_LIGHTING);
+}
+
+//Elementos del campo
+void dibuja_escenario(void)
+{
+    dibuja_suelo_nieve();
+
+    //Coloca los monticulos (6)
+    for (int i = 0; i < MONTICULOS_TOTAL; i++) {
+        dibuja_monticulo(pos_monticulos[i][0], pos_monticulos[i][1], 1.15f);
+    }
+
+    //Pinos alrededor
+    dibuja_pino(-9.5f, -8.0f, 1.3f);
+    dibuja_pino( 9.5f, -8.0f, 1.4f);
+    dibuja_pino(-10.5f, 0.0f, 1.2f);
+    dibuja_pino( 10.5f, 1.0f, 1.3f);
+    dibuja_pino(-9.0f,  8.5f, 1.1f);
+    dibuja_pino( 9.0f,  8.5f, 1.2f);
+
+    //Bastones de caramelo 
+    dibuja_baston(-6.5f,  9.0f,  20.0f);
+    dibuja_baston( 6.5f,  9.0f, -20.0f);
+    dibuja_baston(-7.0f, -2.5f,  45.0f);
+    dibuja_baston( 7.0f, -3.5f, -35.0f);
+
+    //Trineo meta
+    dibuja_trineo(0.0f, 10.5f);
+}
+
+//Malla facial encapsulada (para que este en el fondo del escenario)
+void dibuja_pumpkinhead(void)
+{
+    glPushMatrix();
+        glTranslatef(0.0f + tras_x, 2.2f + tras_y, -10.5f + tras_z);
+        glScalef(2.2f * zoom, 2.2f * zoom, 2.2f * zoom);
+        glRotatef(rot_x, 1.0f, 0.0f, 0.0f);
+        glRotatef(rot_y, 0.0f, 1.0f, 0.0f);
+
+        if (modo_alambrico)
+            glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+        else
+            glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+
+        //Llama a las funciones 
+        dibuja_piel();
+        dibuja_labios();
+        dibuja_cejas();
+        dibuja_ojos();
+
+        glPushMatrix();
+            glTranslatef(0.0f, 0.0f, 0.02f);
+            dibuja_tallo();
+            dibuja_nariz();
+            dibuja_boca();
+        glPopMatrix();
+
+        if (modo_alambrico) {
+            glPushMatrix();
+                glTranslatef(0.0f, 0.0f, 0.03f);
+                dibuja_rostro();
+            glPopMatrix();
+        }
+
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    glPopMatrix();
+}
+
+
+//Display
 void display(void)
 {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
-    //Camara
-    gluLookAt(0.0f, 0.0f, 3.0f,
-              0.0f, 0.0f, 0.0f,
+    //Camara panoramica
+    gluLookAt(0.0f, 5.5f, 16.5f,
+              0.0f, 1.2f, -4.0f,
               0.0f, 1.0f, 0.0f);
 
-    glLightfv(GL_LIGHT0, GL_POSITION, light_position);
+    //posicion de las dos fuentes de luz 
+    glLightfv(GL_LIGHT0, GL_POSITION, luz_luna_pos);
+    glLightfv(GL_LIGHT1, GL_POSITION, luz_villano_pos);
+    glLightfv(GL_LIGHT1, GL_SPOT_DIRECTION, luz_villano_dir);
 
-    glTranslatef(tras_x, tras_y, tras_z); //mover el rostro en X, Y y Z
-    glScalef(zoom, zoom, zoom); //acercar o alejar
+    //entorno navideño
+    dibuja_escenario();
+    dibuja_pumpkinhead();
 
-    glRotatef(rot_x, 1.0f, 0.0f, 0.0f); //rotacion rostro
-    glRotatef(rot_y, 0.0f, 1.0f, 0.0f);
-
-    //alterna entre la superficie solida y la malla alambrica
-    if(modo_alambrico)
-        glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-    else
-        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-
-    dibuja_piel();
-    dibuja_labios();
-    dibuja_cejas();
-    dibuja_ojos();
-
-    //piezas levantadas tantito en z pa' que no se peleen con la piel
-    glPushMatrix();
-        glTranslatef(0.0f, 0.0f, 0.02f);
-        dibuja_tallo();
-        dibuja_nariz();
-        dibuja_boca();
-    glPopMatrix();
-
-    //Aristas y nodos al frente
-    glPushMatrix();
-        glTranslatef(0.0f, 0.0f, 0.03f);
-        dibuja_rostro();
-    glPopMatrix();
-
-    //restaura el modo solido para el siguiente cuadro
-    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     glutSwapBuffers();
 }
 
-
 //Reshape
-
 void reshape(int w, int h)
 {
     if(h == 0) h = 1;
@@ -1320,15 +1630,14 @@ void reshape(int w, int h)
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
 
-    //camara frustum
-    gluPerspective(45.0f, aspect, 1.0f, 20.0f);
+    //camara frustum 
+    gluPerspective(45.0f, aspect, 1.0f, 60.0f);
 
     glMatrixMode(GL_MODELVIEW);
 }
 
 
 // Teclado
-
 void keyboard(unsigned char key, int x, int y)
 {
     switch(key) {
@@ -1452,10 +1761,10 @@ void imprimir_nodos(void)
 
 
 // Configuracion OpenGL
-
 void init(void)
 {
-    glClearColor(0.95f, 0.95f, 0.95f, 1.0f);
+    //Fondo nocturno 
+    glClearColor(0.04f, 0.06f, 0.14f, 1.0f);
 
     //z buffer
     glEnable(GL_DEPTH_TEST);
@@ -1465,19 +1774,28 @@ void init(void)
 
     //iluminacion
     glEnable(GL_LIGHTING);
+
+    //Luz 0: Luna fria
     glEnable(GL_LIGHT0);
+    glLightfv(GL_LIGHT0, GL_AMBIENT, luz_luna_ambient);
+    glLightfv(GL_LIGHT0, GL_DIFFUSE, luz_luna_diffuse);
+    glLightfv(GL_LIGHT0, GL_SPECULAR, luz_luna_specular);
 
-    glLightfv(GL_LIGHT0, GL_AMBIENT, light_ambient);
-    glLightfv(GL_LIGHT0, GL_DIFFUSE, light_diffuse);
-    glLightfv(GL_LIGHT0, GL_SPECULAR, light_specular);
+    //Luz 1: Reflector calido apunta hacia PumpkinHead
+    glEnable(GL_LIGHT1);
+    glLightfv(GL_LIGHT1, GL_AMBIENT, luz_villano_ambient);
+    glLightfv(GL_LIGHT1, GL_DIFFUSE, luz_villano_diffuse);
+    glLightfv(GL_LIGHT1, GL_SPECULAR, luz_villano_specular);
+    glLightf(GL_LIGHT1, GL_SPOT_CUTOFF, 45.0f);
+    glLightf(GL_LIGHT1, GL_SPOT_EXPONENT, 2.0f);
 
-    //se iluminan las dos caras del triangulo
+    //se iluminan las dos caras 
     glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE);
 
     glEnable(GL_NORMALIZE);
     cargar_textura();
+    cargar_texturas_entorno();
 }
-
 
 // Main
 
