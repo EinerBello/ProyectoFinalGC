@@ -72,7 +72,7 @@ const GLfloat luz_luna_pos[]      = {8.0f, 15.0f, 10.0f, 1.0f};
 const GLfloat luz_villano_ambient[]  = {0.15f, 0.08f, 0.02f, 1.0f};
 const GLfloat luz_villano_diffuse[]  = {1.00f, 0.65f, 0.25f, 1.0f};
 const GLfloat luz_villano_specular[] = {0.80f, 0.50f, 0.20f, 1.0f};
-const GLfloat luz_villano_pos[]      = {0.0f, 5.5f, -7.5f, 1.0f};
+const GLfloat luz_villano_pos[]      = {0.0f, 5.5f, -12.5f, 1.0f};
 const GLfloat luz_villano_dir[]      = {0.0f, -0.6f, -1.0f};  
 
 //Materiales de los objetos alrededor
@@ -108,6 +108,24 @@ const float pos_monticulos[MONTICULOS_TOTAL][2] = {
     {-5.0f, -4.0f},
     { 2.0f, -5.5f}
 };
+
+const GLfloat duende_verde_amb[] = {0.05f, 0.25f, 0.08f, 1.0f};
+const GLfloat duende_verde_dif[] = {0.12f, 0.65f, 0.20f, 1.0f};
+
+const GLfloat duende_rojo_amb[] = {0.30f, 0.05f, 0.05f, 1.0f};
+const GLfloat duende_rojo_dif[] = {0.85f, 0.15f, 0.15f, 1.0f};
+
+const GLfloat duende_piel_amb[] = {0.35f, 0.24f, 0.18f, 1.0f};
+const GLfloat duende_piel_dif[] = {0.92f, 0.72f, 0.56f, 1.0f};
+
+//la posicio rotacion y animacion 
+float duende_x = 0.0f;
+float duende_z = 0.85f;
+float duende_rot_y = 180.0f;
+int duende_agachado = 0;
+float paso_animado = 0.0f;
+int camara_panoramica = 0;
+
 
 #define Total_Puntos 83
 
@@ -496,6 +514,7 @@ void dibuja_baston(float x, float z, float rot);
 void dibuja_trineo(float x, float z);
 void dibuja_escenario(void);
 void dibuja_pumpkinhead(void);
+void dibuja_duende(void);
 
 //vertices con sus coordenadas base
 //xBase e yBase representan el rostro neutral
@@ -1385,10 +1404,10 @@ void dibuja_suelo_nieve(void)
     //la textura se repite
     glBegin(GL_QUADS);
         glNormal3f(0.0f, 1.0f, 0.0f); 
-        glTexCoord2f(0.0f, 0.0f);   glVertex3f(-13.0f, 0.0f,  13.0f);
-        glTexCoord2f(10.0f, 0.0f);  glVertex3f( 13.0f, 0.0f,  13.0f);
-        glTexCoord2f(10.0f, 10.0f); glVertex3f( 13.0f, 0.0f, -13.0f);
-        glTexCoord2f(0.0f, 10.0f);  glVertex3f(-13.0f, 0.0f, -13.0f);
+        glTexCoord2f(0.0f, 0.0f);   glVertex3f(-18.0f, 0.0f,  18.0f);
+        glTexCoord2f(10.0f, 0.0f);  glVertex3f( 18.0f, 0.0f,  18.0f);
+        glTexCoord2f(10.0f, 10.0f); glVertex3f( 18.0f, 0.0f, -18.0f);
+        glTexCoord2f(0.0f, 10.0f);  glVertex3f(-18.0f, 0.0f, -18.0f);
     glEnd();
 
     glDisable(GL_TEXTURE_2D);
@@ -1407,7 +1426,7 @@ void dibuja_monticulo(float x, float z, float radio)
 
     glPushMatrix();
         glTranslatef(x, 0.0f, z);
-        glScalef(1.2f, 0.75f, 1.0f); 
+        glScalef(0.95f, 1.35f, 0.95f); 
         glutSolidSphere(radio, 18, 14);
     glPopMatrix();
 
@@ -1560,7 +1579,7 @@ void dibuja_escenario(void)
 void dibuja_pumpkinhead(void)
 {
     glPushMatrix();
-        glTranslatef(0.0f + tras_x, 2.2f + tras_y, -10.5f + tras_z);
+        glTranslatef(0.0f + tras_x, 2.2f + tras_y, -15.5f + tras_z);
         glScalef(2.2f * zoom, 2.2f * zoom, 2.2f * zoom);
         glRotatef(rot_x, 1.0f, 0.0f, 0.0f);
         glRotatef(rot_y, 0.0f, 1.0f, 0.0f);
@@ -1594,6 +1613,100 @@ void dibuja_pumpkinhead(void)
     glPopMatrix();
 }
 
+void dibuja_duende(void)
+{
+    glEnable(GL_LIGHTING);
+
+    float altura_torso = duende_agachado ? 0.52f : (0.78f + 0.03f * fabsf(sinf(paso_animado)));
+    float balanceo = duende_agachado ? 0.0f : (28.0f * sinf(paso_animado));
+
+    //Posicion y orientacion
+    glPushMatrix();
+        glTranslatef(duende_x, 0.0f, duende_z);
+        glRotatef(duende_rot_y, 0.0f, 1.0f, 0.0f);
+
+        //Piernas
+        glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, duende_rojo_amb);
+        glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, duende_rojo_dif);
+
+        //Pierna izq
+        glPushMatrix();
+            glTranslatef(-0.13f, altura_torso - 0.22f, 0.0f);
+            glRotatef(balanceo, 1.0f, 0.0f, 0.0f);
+            glScalef(0.14f, duende_agachado ? 0.25f : 0.45f, 0.14f);
+            glutSolidCube(1.0);
+        glPopMatrix();
+
+        //Pierna der
+        glPushMatrix();
+            glTranslatef(0.13f, altura_torso - 0.22f, 0.0f);
+            glRotatef(-balanceo, 1.0f, 0.0f, 0.0f);
+            glScalef(0.14f, duende_agachado ? 0.25f : 0.45f, 0.14f);
+            glutSolidCube(1.0);
+        glPopMatrix();
+
+        //Torso
+        glPushMatrix();
+            glTranslatef(0.0f, altura_torso, 0.0f);
+            if (duende_agachado) glRotatef(20.0f, 1.0f, 0.0f, 0.0f);
+
+            glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, duende_verde_amb);
+            glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, duende_verde_dif);
+            glPushMatrix();
+                glScalef(0.42f, 0.50f, 0.26f);
+                glutSolidCube(1.0);
+            glPopMatrix();
+
+            //Brazos
+            for (int lado = -1; lado <= 1; lado += 2) {
+                glPushMatrix();
+                    glTranslatef(lado * 0.28f, 0.12f, 0.0f);
+                    glRotatef(-lado * balanceo, 1.0f, 0.0f, 0.0f);
+                    glScalef(0.12f, 0.40f, 0.12f);
+                    glutSolidCube(1.0);
+                glPopMatrix();
+            }
+
+            glPushMatrix();
+                glTranslatef(0.0f, 0.42f, 0.0f);
+
+                //Cabeza
+                glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, duende_piel_amb);
+                glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, duende_piel_dif);
+                glutSolidSphere(0.20, 14, 14);
+
+        //Orejas 
+                for (int lado = -1; lado <= 1; lado += 2) {
+                    glPushMatrix();
+                        glTranslatef(lado * 0.20f, 0.02f, 0.0f);
+                        glRotatef(lado * 90.0f, 0.0f, 1.0f, 0.0f);
+                        glutSolidCone(0.05, 0.12, 8, 2);
+                    glPopMatrix();
+                }
+
+            //Gorro
+                glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, duende_verde_amb);
+                glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, duende_verde_dif);
+                glPushMatrix();
+                    glTranslatef(0.0f, 0.14f, 0.0f);
+                    glRotatef(-90.0f, 1.0f, 0.0f, 0.0f);
+                    glutSolidCone(0.21, 0.42, 12, 4);
+                glPopMatrix();
+
+                glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, nieve_ambient);
+                glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, nieve_diffuse);
+                glPushMatrix();
+                    glTranslatef(0.0f, 0.56f, 0.0f);
+                    glutSolidSphere(0.06, 8, 8);
+                glPopMatrix();
+            glPopMatrix(); 
+
+        glPopMatrix(); 
+    glPopMatrix(); 
+
+    glDisable(GL_LIGHTING);
+}
+
 
 //Display
 void display(void)
@@ -1602,22 +1715,26 @@ void display(void)
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
-    //Camara panoramica
-    gluLookAt(0.0f, 5.5f, 16.5f,
-              0.0f, 1.2f, -4.0f,
-              0.0f, 1.0f, 0.0f);
-
-    //posicion de las dos fuentes de luz 
+    if (camara_panoramica) {
+        gluLookAt(0.0f, 6.5f, 17.5f,
+                  0.0f, 1.2f, -4.0f,
+                  0.0f, 1.0f, 0.0f);
+    } else {
+        gluLookAt(duende_x * 0.85f, 3.0f, duende_z + 5.8f,
+                  duende_x, 1.0f, duende_z - 4.0f,
+                  0.0f, 1.0f, 0.0f);
+    }
     glLightfv(GL_LIGHT0, GL_POSITION, luz_luna_pos);
     glLightfv(GL_LIGHT1, GL_POSITION, luz_villano_pos);
     glLightfv(GL_LIGHT1, GL_SPOT_DIRECTION, luz_villano_dir);
 
-    //entorno navideño
     dibuja_escenario();
+    dibuja_duende();
     dibuja_pumpkinhead();
 
     glutSwapBuffers();
 }
+
 
 //Reshape
 void reshape(int w, int h)
@@ -1641,6 +1758,53 @@ void reshape(int w, int h)
 void keyboard(unsigned char key, int x, int y)
 {
     switch(key) {
+
+        case 'w':
+        case 'W':
+            if (duende_z > -8.5f) {
+                duende_z -= duende_agachado ? 0.08f : 0.16f;
+                duende_rot_y = 180.0f;
+                paso_animado += 0.45f;
+            }
+            break;
+
+        case 's':
+        case 'S':
+            if (duende_z < 11.5f) {
+                duende_z += duende_agachado ? 0.08f : 0.16f;
+                duende_rot_y = 0.0f;
+                paso_animado += 0.45f;
+            }
+            break;
+
+        case 'a':
+        case 'A':
+            if (duende_x > -11.5f) {
+                duende_x -= duende_agachado ? 0.08f : 0.16f;
+                duende_rot_y = -90.0f;
+                paso_animado += 0.45f;
+            }
+            break;
+        
+        case 'd':
+        case 'D':
+            if (duende_x < 11.5f) {
+                duende_x += duende_agachado ? 0.08f : 0.16f;
+                duende_rot_y = 90.0f;
+                paso_animado += 0.45f;
+            }
+            break;
+
+        case 'c':
+        case 'C':
+        case 32:
+            duende_agachado = !duende_agachado;
+            break;
+
+        case 'v':
+        case 'V':
+            camara_panoramica = !camara_panoramica;
+            break;
 
         case '1':
             ir_expresion(restaurar_base);
