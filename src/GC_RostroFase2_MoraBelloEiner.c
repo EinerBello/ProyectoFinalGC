@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <time.h>
 
 // Rotacion
 static double rot_x = 0.0;
@@ -127,8 +128,27 @@ float paso_animado = 0.0f;
 int camara_panoramica = 0;
 
 
-#define Total_Puntos 83
+// Regalos y bolas de nieve, 0= regalo, 1 = bola de nieve
+typedef struct {
+    int id;
+    int tipo;
+    float x, y, z;
+    float r, g, b;
+    int activo;
+} objetoJuego;
 
+#define MAX_OBJETOS 9
+objetoJuego objetos[MAX_OBJETOS];
+
+// progreso jugador
+int regalos_en_mano = 0;
+int regalos_entregaods = 0;
+int bolas_nieve = 0;
+float rot_objetos = 0.0f;
+
+
+
+#define Total_Puntos 83
 //Estructuras
 
 typedef struct {
@@ -515,6 +535,11 @@ void dibuja_trineo(float x, float z);
 void dibuja_escenario(void);
 void dibuja_pumpkinhead(void);
 void dibuja_duende(void);
+void configurar_objeto(int indice, int id, int tipo, float x, float z, float r, float g, float b);
+float rango_aleatorio(float min, float max);
+void inicializar_objetos(void);
+void dibuja_objetos(void);
+void verificar_colisiones_objetos(void);
 
 //vertices con sus coordenadas base
 //xBase e yBase representan el rostro neutral
@@ -1707,6 +1732,153 @@ void dibuja_duende(void)
     glDisable(GL_LIGHTING);
 }
 
+void configurar_objeto(int indice, int id, int tipo, float x, float z, float r, float g, float b)
+{
+    objetos[indice].id = id;
+    objetos[indice].tipo = tipo;
+    objetos[indice].x = x;
+    objetos[indice].y = 0.35f;
+    objetos[indice].z = z;
+    objetos[indice].r = r;
+    objetos[indice].g = g;
+    objetos[indice].b = b;
+    objetos[indice].activo = 1;
+}
+//numero aleatorio
+float rango_aleatorio(float min, float max)
+{
+    float escala = rand() / (float)RAND_MAX;
+    return min + escala * (max-min);
+}
+
+//se generan los regalos y bolas de nieve
+void inicializar_objetos(void)
+{
+    float colores[5][3] = {
+        {0.90f, 0.15f, 0.15f},
+        {0.15f, 0.45f, 0.90f},
+        {0.95f, 0.75f, 0.10f},
+        {0.75f, 0.20f, 0.85f},
+        {0.15f, 0.80f, 0.45f}
+    };
+
+    for(int i = 0; i < MAX_OBJETOS; i++) {
+        float rx, rz;
+        int posicion_valida;
+
+        //coordenada que no choque con nada
+        do {
+            posicion_valida = 1;
+            rx = rango_aleatorio(-14.0f, 14.0f);
+            rz = rango_aleatorio(-11.5f, 11.5f);
+
+            //evitar el trineo
+            float d_trineo = sqrtf((rx - 3.5f) * (rx - 3.5f) + (rz - 10.5f) * (rz - 10.5f));
+            if (d_trineo < 3.2f) posicion_valida = 0;
+
+            //evita al duende
+            float d_duende = sqrtf((rx - 0.0f) * (rx - 0.0f) + (rz - 8.5f) * (rz - 8.5f));
+            if (d_duende < 2.5f) posicion_valida = 0;
+
+            //evita que se encimen los objetos
+            for (int j = 0; j < i; j++) {
+                float d_obj = sqrtf((rx - objetos[j].x) * (rx - objetos[j].x) + (rz - objetos[j].z) * (rz - objetos[j].z));
+                if (d_obj < 2.2f) {
+                    posicion_valida = 0;
+                    break;
+                }
+            }
+        } while (!posicion_valida);
+
+        if (i < 5) {
+            configurar_objeto(i, i + 1, 0, rx, rz, colores[i][0], colores[i][1], colores[i][2]);
+        } else {
+            configurar_objeto(i, i + 1, 1, rx, rz, 0.92f, 0.96f, 1.00f);
+        }
+    }
+}
+
+
+void dibuja_objetos(void)
+{
+    glEnable(GL_LIGHTING);
+    rot_objetos += 0.25f;
+    if (rot_objetos >= 360.0f) rot_objetos -= 360.0f;
+
+    for(int i = 0; i < MAX_OBJETOS; i++) {
+        if (objetos[i].activo) {
+            glPushMatrix();
+                float flotar = 0.03f * sinf(rot_objetos * 0.03f + objetos[i].id);
+                glTranslatef(objetos[i].x, objetos[i].y + flotar, objetos[i].z);
+                glRotatef(rot_objetos, 0.0f, 1.0f, 0.0f);
+
+                GLfloat mat_amb[] = {objetos[i].r * 0.35f, objetos[i].g * 0.35f, objetos[i].b * 0.35f, 1.0f};
+                GLfloat mat_dif[] = {objetos[i].r, objetos[i].g, objetos[i].b, 1.0f};
+                glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, mat_amb);
+                glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, mat_dif);
+
+                if (objetos[i].tipo == 0) {
+                    //Caja de regalo
+                    glutSolidCube(0.55);
+
+                    GLfloat liston_amb[] = {0.4f, 0.32f, 0.05f, 1.0f};
+                    GLfloat liston_dif[] = {1.0f, 0.85f, 0.15f, 1.0f};
+                    glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, liston_amb);
+                    glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, liston_dif);
+
+                    glPushMatrix();
+                        glScalef(0.58f, 0.58f, 0.12f);
+                        glutSolidCube(1.0);
+                    glPopMatrix();
+                    glPushMatrix();
+                        glScalef(0.12f, 0.58f, 0.58f);
+                        glutSolidCube(1.0);
+                    glPopMatrix();
+                } else {
+                    //Bola de nieve 
+                    glutSolidSphere(0.24, 12, 12);
+                }
+            glPopMatrix();
+        }
+    }
+    glDisable(GL_LIGHTING);
+}
+
+//distancia entre el duende y cada elemento
+void verificar_colisiones_objetos(void)
+{
+    for (int i = 0; i < MAX_OBJETOS; i++) {
+        if (objetos[i].activo) {
+            float dx = duende_x - objetos[i].x;
+            float dz = duende_z - objetos[i].z;
+            float dist = sqrtf(dx * dx + dz * dz);
+
+            if (dist < 0.95f) {
+                objetos[i].activo = 0;
+                if (objetos[i].tipo == 0) {
+                    regalos_en_mano++;
+                    printf("Regalo #%d recogido! En mano: %d | Entregados: %d/5\n",
+                           objetos[i].id, regalos_en_mano, regalos_entregaods);
+                } else {
+                    bolas_nieve++;
+                    printf("Bola de nieve recogida! Total: %d\n", bolas_nieve);
+                }
+            }
+        }
+    }
+
+    float dx_trineo = duende_x - 0.0f;
+    float dz_trineo = duende_z - 10.5f;
+    if (sqrtf(dx_trineo * dx_trineo + dz_trineo * dz_trineo) < 2.2f && regalos_en_mano > 0) {
+        regalos_entregaods += regalos_en_mano;
+        regalos_en_mano = 0;
+        printf("Regalos salvados! Progreso: %d / 5 <<<\n", regalos_entregaods);
+    }
+}
+
+
+
+
 
 //Display
 void display(void)
@@ -1720,7 +1892,7 @@ void display(void)
                   0.0f, 1.2f, -4.0f,
                   0.0f, 1.0f, 0.0f);
     } else {
-        gluLookAt(duende_x * 0.85f, 3.0f, duende_z + 5.8f,
+        gluLookAt(duende_x, 3.0f, duende_z + 5.8f,
                   duende_x, 1.0f, duende_z - 4.0f,
                   0.0f, 1.0f, 0.0f);
     }
@@ -1729,9 +1901,12 @@ void display(void)
     glLightfv(GL_LIGHT1, GL_SPOT_DIRECTION, luz_villano_dir);
 
     dibuja_escenario();
+    verificar_colisiones_objetos();
+    dibuja_objetos();
     dibuja_duende();
     dibuja_pumpkinhead();
 
+    glutPostRedisplay();
     glutSwapBuffers();
 }
 
@@ -1761,7 +1936,7 @@ void keyboard(unsigned char key, int x, int y)
 
         case 'w':
         case 'W':
-            if (duende_z > -8.5f) {
+            if (duende_z > -13.5f) {
                 duende_z -= duende_agachado ? 0.08f : 0.16f;
                 duende_rot_y = 180.0f;
                 paso_animado += 0.45f;
@@ -1770,7 +1945,7 @@ void keyboard(unsigned char key, int x, int y)
 
         case 's':
         case 'S':
-            if (duende_z < 11.5f) {
+            if (duende_z < 16.5f) {
                 duende_z += duende_agachado ? 0.08f : 0.16f;
                 duende_rot_y = 0.0f;
                 paso_animado += 0.45f;
@@ -1779,7 +1954,7 @@ void keyboard(unsigned char key, int x, int y)
 
         case 'a':
         case 'A':
-            if (duende_x > -11.5f) {
+            if (duende_x > -16.5f) {
                 duende_x -= duende_agachado ? 0.08f : 0.16f;
                 duende_rot_y = -90.0f;
                 paso_animado += 0.45f;
@@ -1788,7 +1963,7 @@ void keyboard(unsigned char key, int x, int y)
         
         case 'd':
         case 'D':
-            if (duende_x < 11.5f) {
+            if (duende_x < 16.5f) {
                 duende_x += duende_agachado ? 0.08f : 0.16f;
                 duende_rot_y = 90.0f;
                 paso_animado += 0.45f;
@@ -1959,6 +2134,10 @@ void init(void)
     glEnable(GL_NORMALIZE);
     cargar_textura();
     cargar_texturas_entorno();
+
+    srand((unsigned int)time(NULL));
+    inicializar_objetos();
+
 }
 
 // Main
