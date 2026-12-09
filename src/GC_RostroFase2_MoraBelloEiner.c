@@ -121,7 +121,7 @@ const GLfloat duende_piel_dif[] = {0.92f, 0.72f, 0.56f, 1.0f};
 
 //la posicio rotacion y animacion 
 float duende_x = 0.0f;
-float duende_z = 0.85f;
+float duende_z = 8.5f;
 float duende_rot_y = 180.0f;
 int duende_agachado = 0;
 float paso_animado = 0.0f;
@@ -142,9 +142,18 @@ objetoJuego objetos[MAX_OBJETOS];
 
 // progreso jugador
 int regalos_en_mano = 0;
-int regalos_entregaods = 0;
+int regalos_entregados = 0;
 int bolas_nieve = 0;
 float rot_objetos = 0.0f;
+
+//IA de pumpkinHead
+float angulo_villano = -45.0f; //empieza desde la izquierda 
+int sentido_villano = 1;  //1 = gira a derecha, -1 =  gira a la izq
+float villano_aturdido = 0.0f;
+int expresion_actual = 0; //0 serio o feliz,  2 = enojado
+float tiempo_restante = 90.0f; 
+int juego_terminado = 0; // 0 = jugando , 1 = finalizado
+int gano_juego = 0; // 1 =  victoria,  0 = derrota
 
 
 
@@ -522,6 +531,7 @@ void imprimir_nodos(void);
 void display(void);
 void reshape(int w, int h);
 void keyboard(unsigned char key, int x, int y);
+void keyboardUp(unsigned char key, int x, int y);
 void specialKeys(int key, int x, int y);
 void init(void);
 
@@ -540,6 +550,13 @@ float rango_aleatorio(float min, float max);
 void inicializar_objetos(void);
 void dibuja_objetos(void);
 void verificar_colisiones_objetos(void);
+int duende_cubierto(void);
+void dibuja_cono_luz(void);
+void actualizar_juego(int valor);
+
+void dibuja_texto(float x, float y, const char *texto, void *fuente);
+void dibuja_hud(void);
+
 
 //vertices con sus coordenadas base
 //xBase e yBase representan el rostro neutral
@@ -1606,6 +1623,7 @@ void dibuja_pumpkinhead(void)
     glPushMatrix();
         glTranslatef(0.0f + tras_x, 2.2f + tras_y, -15.5f + tras_z);
         glScalef(2.2f * zoom, 2.2f * zoom, 2.2f * zoom);
+        glRotatef(angulo_villano, 0.0f, 1.0f, 0.0f);
         glRotatef(rot_x, 1.0f, 0.0f, 0.0f);
         glRotatef(rot_y, 0.0f, 1.0f, 0.0f);
 
@@ -1858,7 +1876,7 @@ void verificar_colisiones_objetos(void)
                 if (objetos[i].tipo == 0) {
                     regalos_en_mano++;
                     printf("Regalo #%d recogido! En mano: %d | Entregados: %d/5\n",
-                           objetos[i].id, regalos_en_mano, regalos_entregaods);
+                           objetos[i].id, regalos_en_mano, regalos_entregados);
                 } else {
                     bolas_nieve++;
                     printf("Bola de nieve recogida! Total: %d\n", bolas_nieve);
@@ -1870,15 +1888,238 @@ void verificar_colisiones_objetos(void)
     float dx_trineo = duende_x - 0.0f;
     float dz_trineo = duende_z - 10.5f;
     if (sqrtf(dx_trineo * dx_trineo + dz_trineo * dz_trineo) < 2.2f && regalos_en_mano > 0) {
-        regalos_entregaods += regalos_en_mano;
+        regalos_entregados += regalos_en_mano;
         regalos_en_mano = 0;
-        printf("Regalos salvados! Progreso: %d / 5 <<<\n", regalos_entregaods);
+        printf("Regalos salvados! Progreso: %d / 5 <<<\n", regalos_entregados);
     }
 }
 
+//duende agchado o cubierto 
+int duende_cubierto(void)
+{
+    if (!duende_agachado) return 0;
 
+    float px = duende_x - 0.0f;
+    float pz = duende_z - (-14.5f);
 
+    for (int i = 0; i < MONTICULOS_TOTAL; i++) {
+        float vx = pos_monticulos[i][0] - 0.0f;
+        float vz = pos_monticulos[i][1] - (-14.5f);
+        float dist_m = sqrtf(vx * vx + vz * vz);
+        if (dist_m < 0.001f) continue;
 
+        float ux = vx / dist_m;
+        float uz = vz / dist_m;
+
+        float avance = px * ux + pz * uz;
+        float lateral = fabsf(px * uz - pz * ux);
+
+        //Unidades que protege 
+        if (avance > dist_m - 0.4f && avance < dist_m + 3.8f && lateral < 1.55f) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void dibuja_cono_luz(void)
+{
+    if(villano_aturdido > 0.0f) return;
+
+    glDisable(GL_LIGHTING);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    glPushMatrix();
+       glTranslatef(0.0f, 0.03f, -14.5f);
+       glRotatef(angulo_villano, 0.0f, 1.0f, 0.0f);
+
+       //representacion del cono de la vision
+       glBegin(GL_TRIANGLES);
+          glColor4f(1.0f, 0.55f, 0.10f, 0.42f);
+          glVertex3f(0.0f, 0.0f, 0.0f);
+
+          glColor4f(1.0f, 0.45f, 0.05f, 0.05f);
+          glVertex3f(-5.8f, 0.0f, 26.0f);
+          glVertex3f(5.8f, 0.0f, 26.0f);
+        glEnd();
+    glPopMatrix();
+
+    glDisable(GL_BLEND);
+}
+
+//temporizador, mueve la cabeza
+void actualizar_juego (int valor)
+{
+    if(!juego_terminado) {
+        //se descuenta tiempo
+        tiempo_restante -= 0.05f;
+        if (tiempo_restante <= 0.0f) {
+            tiempo_restante = 0.0f;
+            juego_terminado = 1;
+            gano_juego = 0;
+            ir_expresion(rostro_feliz);
+            printf("\n--- Tiempo Agotado, PumpkinHead ha Ganado. Presiona R para reiniciar ---\n");
+        }
+        
+        if (villano_aturdido > 0.0f) {
+            villano_aturdido -= 0.05f;
+            if (villano_aturdido <= 0.0f) {
+                villano_aturdido = 0.0f;
+                ir_expresion(restaurar_base);
+                printf("PumpkinHead se recupero\n");
+            }
+        } else {
+            angulo_villano += sentido_villano * 0.45f;
+            if (angulo_villano >= 48.0f) {
+                angulo_villano = 48.0f;
+                sentido_villano = -1;
+            } else if (angulo_villano <= -48.0f) {
+                angulo_villano = -48.0f;
+                sentido_villano = 1;
+            }
+//Angulo desde pumpkinhead al duende
+            float dx = duende_x - 0.0f;
+            float dz = duende_z - (-14.5f);
+            float angulo_duende = atan2f(dx, dz) * (180.0f / 3.14159265f);
+            float diferencia = fabsf(angulo_duende - angulo_villano);
+
+            //tiempo de gracia 2s 
+            if (tiempo_restante < 87.0f && diferencia < 9.0f && dz > 0.0f && dz < 25.5f) {
+                if(!duende_cubierto()) {
+                    juego_terminado = 1;
+                    gano_juego = 0;
+                    ir_expresion(rostro_enojado);
+                    printf("\n Te descubrio PumpkinHead!.\n");
+                }
+            }
+        }
+// Se verifica si se entregaron los 5 regalos
+        if (regalos_entregados >= 5) {
+            juego_terminado = 1;
+            gano_juego = 1;
+            ir_expresion(rostro_triste);
+            printf("\n Winner Winner Chicken Dinner! Presiona R para jugar de nuevo.\n");
+        }
+    }
+    glutPostRedisplay();
+    glutTimerFunc(50, actualizar_juego, 0);
+}
+
+void dibuja_texto(float x, float y, const char *texto, void *fuente)
+{
+    glRasterPos2f(x, y);
+    for (const char *c = texto; *c != '\0'; c++) {
+        glutBitmapCharacter(fuente, *c);
+    }
+}
+
+void dibuja_texto_centrado(float y, const char *texto, void *fuente)
+{
+    int ancho_px = glutBitmapLength(fuente, (const unsigned char *)texto);
+    int win_w = glutGet(GLUT_WINDOW_WIDTH);
+    if (win_w <= 0) win_w = 1280;
+    float x = 0.5f - ((float)ancho_px / (2.0f * (float)win_w));
+    if (x < 0.02f) x = 0.02f;
+    dibuja_texto(x, y, texto, fuente);
+}
+
+void dibuja_hud(void)
+{
+    glDisable(GL_LIGHTING);
+    glDisable(GL_DEPTH_TEST);
+
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    gluOrtho2D(0.0, 1.0, 0.0, 1.0);
+
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+
+//transparencias para el hud
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+ //La barra superior 
+    glColor4f(0.05f, 0.08f, 0.14f, 0.78f);
+    glBegin(GL_QUADS);
+        glVertex2f(0.0f, 0.92f);
+        glVertex2f(1.0f, 0.92f);
+        glVertex2f(1.0f, 1.00f);
+        glVertex2f(0.0f, 1.00f);
+    glEnd();
+
+// Barra inferior
+    glColor4f(0.05f, 0.08f, 0.14f, 0.78f);
+    glBegin(GL_QUADS);
+        glVertex2f(0.0f, 0.00f);
+        glVertex2f(1.0f, 0.00f);
+        glVertex2f(1.0f, 0.06f);
+        glVertex2f(0.0f, 0.06f);
+    glEnd();
+
+    char buffer[160];
+
+//Barra superior
+    glColor3f(1.0f, 1.0f, 1.0f);
+    sprintf(buffer, "Tiempo: %.0fs | Regalos en la mano: %d | Entregados en el trineo: %d / 5 | Bolas de nieve: %d",
+            tiempo_restante, regalos_en_mano, regalos_entregados, bolas_nieve);
+    dibuja_texto(0.03f, 0.95f, buffer, GLUT_BITMAP_HELVETICA_18);
+//Aviso regalos en la mano
+    if (!juego_terminado && regalos_en_mano > 0) {
+        glColor4f(0.05f, 0.08f, 0.14f, 0.75f);
+        glBegin(GL_QUADS);
+           glVertex2f(0.26f, 0.84f);
+           glVertex2f(0.74f, 0.84f);
+           glVertex2f(0.74f, 0.90f);
+           glVertex2f(0.26f, 0.90f);
+        glEnd();
+
+        glColor3f(1.0f, 0.88f, 0.25f);
+        sprintf(buffer, "Llevas %d regalos! Llevalos al Trineo", regalos_en_mano);
+        dibuja_texto(0.31f, 0.86f, buffer, GLUT_BITMAP_HELVETICA_18);
+    }
+
+    if (!juego_terminado && villano_aturdido > 0.0f) {
+        glColor3f(0.45f, 0.92f, 1.0f);
+        sprintf(buffer, "PumpkinHead esta Aturdido! (%.1fs)", villano_aturdido);
+        dibuja_texto(0.38f, 0.79f, buffer, GLUT_BITMAP_HELVETICA_18);
+    }
+
+    //Controles
+    glColor3f(0.85f, 0.92f, 1.0f);
+    dibuja_texto(0.03f, 0.02f, "WASD: Movimiento | C: Agacharse (detras de un monticulo) | F: Lanzar bola de nieve | V: Camara | R: Reinicir", GLUT_BITMAP_HELVETICA_12);
+
+    if(juego_terminado) {
+        glColor4f(0.04f, 0.06f, 0.12f, 0.85f);
+        glBegin(GL_QUADS);
+            glVertex2f(0.18f, 0.44f);
+            glVertex2f(0.82f, 0.44f);
+            glVertex2f(0.82f, 0.58f);
+            glVertex2f(0.18f, 0.58f);
+        glEnd();
+    
+
+    glColor3f(gano_juego ? 0.30f : 1.0f, gano_juego ? 1.0f : 0.32f, 0.32f);
+        dibuja_texto(0.24f, 0.51f,
+            gano_juego ? "Winner Winner Chicken Dinner! Rescataste los 5 Regalos!"
+                  : "Perdiste! PumpkinHead te descubrio!",
+            GLUT_BITMAP_TIMES_ROMAN_24);
+
+        glColor3f(1.0f, 1.0f, 1.0f);
+        dibuja_texto(0.36f, 0.46f, "Presiona la tecla R para jugar de nuevo", GLUT_BITMAP_HELVETICA_18);
+    }
+
+    glDisable(GL_BLEND);
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+
+    glEnable(GL_DEPTH_TEST);
+}
 
 //Display
 void display(void)
@@ -1896,15 +2137,21 @@ void display(void)
                   duende_x, 1.0f, duende_z - 4.0f,
                   0.0f, 1.0f, 0.0f);
     }
+
+    float rad = angulo_villano * (3.14159265f / 180.0f);
+    GLfloat dir_dinamica[] = {sinf(rad), -0.35f, cosf(rad)};
+
     glLightfv(GL_LIGHT0, GL_POSITION, luz_luna_pos);
     glLightfv(GL_LIGHT1, GL_POSITION, luz_villano_pos);
-    glLightfv(GL_LIGHT1, GL_SPOT_DIRECTION, luz_villano_dir);
+    glLightfv(GL_LIGHT1, GL_SPOT_DIRECTION, dir_dinamica);
 
     dibuja_escenario();
+    dibuja_cono_luz();
     verificar_colisiones_objetos();
     dibuja_objetos();
     dibuja_duende();
     dibuja_pumpkinhead();
+    dibuja_hud();
 
     glutPostRedisplay();
     glutSwapBuffers();
@@ -1932,6 +2179,10 @@ void reshape(int w, int h)
 // Teclado
 void keyboard(unsigned char key, int x, int y)
 {
+    if (juego_terminado && key != 'r' && key != 'R' && key != 'q' && key != 'Q' && key != 27) {
+        return;
+    }
+
     switch(key) {
 
         case 'w':
@@ -1973,7 +2224,7 @@ void keyboard(unsigned char key, int x, int y)
         case 'c':
         case 'C':
         case 32:
-            duende_agachado = !duende_agachado;
+            duende_agachado = 1;
             break;
 
         case 'v':
@@ -2059,11 +2310,45 @@ void keyboard(unsigned char key, int x, int y)
             tras_z = 0.0f; //reiniciar profundidad
             zoom = 1.0f;
             modo_alambrico = 0;
+
+            duende_x = 0.0f;
+            duende_z = 8.5f;
+            duende_agachado = 0;
+            regalos_en_mano = 0;
+            regalos_entregados = 0;
+            bolas_nieve = 0;
+            tiempo_restante = 90.0f;
+            juego_terminado = 0;
+            gano_juego = 0;
+            angulo_villano = -45.0f;
+            villano_aturdido = 0.0f;
+            sentido_villano = 1;
+            angulo_villano = -45.0f;
+            ir_expresion(restaurar_base);
+            inicializar_objetos();
             printf("Vista reiniciada\n");
+            break;
+
+        case 'f':
+        case 'F':
+            if (bolas_nieve > 0 && villano_aturdido <= 0.0f && !juego_terminado) {
+                bolas_nieve--;
+                villano_aturdido = 4.0f;
+                ir_expresion(rostro_triste);
+                printf("Bola de nieve lanzada! PumpkinHead esta aturdido (Bolas restantes: %d)\n", bolas_nieve);
+            }
             break;
     }
 
     glutPostRedisplay();
+}
+
+void keyboardUp(unsigned char key, int x, int y)
+{
+    if (key== 'c' || key == 'C' || key == 32) {
+        duende_agachado = 0;
+        glutPostRedisplay();
+    }
 }
 
 
@@ -2153,6 +2438,7 @@ int main(int argc, char **argv)
     glutInitWindowSize(700, 700);
     glutInitWindowPosition(100, 100);
     glutCreateWindow("Rostro");
+    glutFullScreen();
 
     init();
 
@@ -2161,8 +2447,10 @@ int main(int argc, char **argv)
 
     glutSpecialFunc(specialKeys);
     glutKeyboardFunc(keyboard);
+    glutKeyboardUpFunc(keyboardUp);
 
     glutTimerFunc(16, actualizar_expresion, 0);
+    glutTimerFunc(50, actualizar_juego, 0);
 
     glutMainLoop();
 
