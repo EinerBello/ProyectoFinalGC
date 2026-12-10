@@ -156,6 +156,38 @@ int juego_terminado = 0; // 0 = jugando , 1 = finalizado
 int gano_juego = 0; // 1 =  victoria,  0 = derrota
 
 
+int entrada_cinematica = 1;
+float tiempo_entrada = 0.0f;
+int salida_cinematica = 0;
+float tiempo_salida = 0.0f;
+char subtitulo_act[140] = "Nochebuena en el Polo Norte todo parecia tranquilo.";
+
+typedef struct {
+    float tiempo;
+    float cam_x, cam_y, cam_z;
+    float look_x, look_y, look_z;
+    float duende_px, duende_pz;
+    int duende_agach;
+} KeyframeCinematica;
+
+#define TOTAL_KEYFRAMES 6
+const KeyframeCinematica keyframes_intro[TOTAL_KEYFRAMES] = {
+    { 0.0f, -10.0f, 8.5f, 16.0f,  0.0f, 1.5f, -4.0f,  0.0f, 11.5f, 0},
+    { 20.0f, 8.0f, 6.0f, 12.0f,  0.0f, 2.2f, -14.5f,  0.0f, 11.5f, 0},
+    { 40.0f, 0.0f, 3.2f, -8.5f,  0.0f, 2.2f, -15.5f,  0.0f, 10.5f, 0},
+    { 60.0f, -4.5f, 4.5f, 4.0f,  0.0f, 1.2f, -6.0f, -2.0f, 5.5f, 0},
+    { 80.0f, -2.0f, 2.2f, 6.5f, -2.0f, 0.8f, 1.5f, -2.0f, 3.1f, 1},
+    { 95.0f, 0.0f, 3.0f, 14.3f,  0.0f, 1.0f, 4.5f, 0.0f, 8.5f, 0}
+};
+
+#define TOTAL_KEYFRAMES_OUTRO 3
+const KeyframeCinematica keyframes_outro[TOTAL_KEYFRAMES_OUTRO] = {
+    { 0.0f, 3.5f, 2.8f, 14.5f,  0.0f, 0.8f, 10.5f,  0.0f, 9.0f, 0},
+    { 7.5f, -4.0f, 3.5f, 12.0f,  0.0f, 2.0f, -14.0f,  0.0f, 9.0f, 0},
+    { 15.0f, 0.0f, 5.5f, 16.5f,  0.0f, 1.2f,  2.0f,  0.0f, 9.0f, 0}
+};
+float cam_cin_x = -10.0f, cam_cin_y = 8.5f, cam_cin_z = 16.0f;
+float look_cin_x = 0.0f, look_cin_y = 1.5f, look_cin_z = -4.0f;
 
 #define Total_Puntos 83
 //Estructuras
@@ -556,6 +588,7 @@ void actualizar_juego(int valor);
 
 void dibuja_texto(float x, float y, const char *texto, void *fuente);
 void dibuja_hud(void);
+void iniciar_juego_cinematica(void);
 
 
 //vertices con sus coordenadas base
@@ -1949,10 +1982,117 @@ void dibuja_cono_luz(void)
 }
 
 //temporizador, mueve la cabeza
-void actualizar_juego (int valor)
+void iniciar_juego_cinematica(void) 
 {
-    if(!juego_terminado) {
-        //se descuenta tiempo
+    entrada_cinematica = 0;
+    duende_x = 0.0f;
+    duende_z = 8.5f;
+    duende_rot_y = 180.0f;
+    duende_agachado = 0;
+    angulo_villano = -45.0f;
+    sentido_villano = 1;
+    tiempo_restante = 90.0f;
+    ir_expresion(restaurar_base);
+    printf("\n Inicia el juego! Recoge los 5 regalos y llevalos al trineo \n");
+}
+
+void actualizar_juego(int valor)
+{
+    static int ultimo_k = -1;
+
+    if(entrada_cinematica) {
+        tiempo_entrada += 0.05f;
+
+        for(int k = 0; k < TOTAL_KEYFRAMES - 1; k++) {
+            if (tiempo_entrada >= keyframes_intro[k].tiempo && tiempo_entrada <= keyframes_intro[k + 1].tiempo) {
+                
+                float duracion = keyframes_intro[k + 1].tiempo - keyframes_intro[k].tiempo;
+                float f = (tiempo_entrada - keyframes_intro[k].tiempo) / duracion;
+                float s = f * f * (3.0f - 2.0f * f);
+
+                cam_cin_x = keyframes_intro[k].cam_x + (keyframes_intro[k + 1].cam_x - keyframes_intro[k].cam_x) * s;
+                cam_cin_y = keyframes_intro[k].cam_y + (keyframes_intro[k + 1].cam_y - keyframes_intro[k].cam_y) * s;
+                cam_cin_z = keyframes_intro[k].cam_z + (keyframes_intro[k + 1].cam_z - keyframes_intro[k].cam_z) * s;
+                look_cin_x = keyframes_intro[k].look_x + (keyframes_intro[k + 1].look_x - keyframes_intro[k].look_x) * s;
+                look_cin_y = keyframes_intro[k].look_y + (keyframes_intro[k + 1].look_y - keyframes_intro[k].look_y) * s;
+                look_cin_z = keyframes_intro[k].look_z + (keyframes_intro[k + 1].look_z - keyframes_intro[k].look_z) * s;
+
+                duende_x = keyframes_intro[k].duende_px + (keyframes_intro[k + 1].duende_px - keyframes_intro[k].duende_px) * s;
+                duende_z = keyframes_intro[k].duende_pz + (keyframes_intro[k + 1].duende_pz - keyframes_intro[k].duende_pz) * s;
+                duende_agachado = keyframes_intro[k].duende_agach;
+                if (f > 0.02f && !duende_agachado) paso_animado += 0.25f;
+
+            if( k != ultimo_k) {
+                ultimo_k = k;
+                if (k == 0) {
+                    strcpy(subtitulo_act, "Nochebuena en el Polo Norte.. La paz esta por romperse");
+                } else if (k == 1) {
+                    ir_expresion(rostro_feliz);
+                    strcpy(subtitulo_act, "PumpkinHead ha despertado y robo los 5 regalos navidenos");
+                } else if (k == 2) {
+                    ir_expresion(rostro_enojado);
+                    strcpy(subtitulo_act, "Su luz vigila el campo. Si te ilumina de pie, perderas");
+                } else if (k == 3) {
+                    ir_expresion(restaurar_base);
+                    strcpy(subtitulo_act, "Cubrete detras de los monticulos de nieve y mantente agachado (C)");
+                } else if (k == 4) {
+                    strcpy(subtitulo_act, "Lanza bolas de nieve (F) para aturdir a PumpkinHead y ganar tiempo");
+                }
+            }
+            if (k == 0) {
+                angulo_villano = 0.0f;
+            } else {
+                angulo_villano = 35.0f * sinf((tiempo_entrada - 20.0f) * 0.35f);
+            }
+            break;
+        }
+    }
+
+        if (tiempo_entrada >= 95.0f) {
+            iniciar_juego_cinematica();
+        }
+        glutPostRedisplay();
+        glutTimerFunc(50, actualizar_juego, 0);
+        return;
+    }
+
+    //cinematica del final victoria
+    if (salida_cinematica) {
+        tiempo_salida += 0.05f;
+        paso_animado += 0.35f;
+
+        for (int k = 0; k < TOTAL_KEYFRAMES_OUTRO - 1; k++) {
+            if (tiempo_salida >= keyframes_outro[k].tiempo &&
+                tiempo_salida <= keyframes_outro[k + 1].tiempo) {
+
+                float f = (tiempo_salida - keyframes_outro[k].tiempo) /
+                          (keyframes_outro[k + 1].tiempo - keyframes_outro[k].tiempo);
+                float s = f * f * (3.0f - 2.0f * f);
+
+                cam_cin_x  = keyframes_outro[k].cam_x  + (keyframes_outro[k + 1].cam_x  - keyframes_outro[k].cam_x)  * s;
+                cam_cin_y  = keyframes_outro[k].cam_y  + (keyframes_outro[k + 1].cam_y  - keyframes_outro[k].cam_y)  * s;
+                cam_cin_z  = keyframes_outro[k].cam_z  + (keyframes_outro[k + 1].cam_z  - keyframes_outro[k].cam_z)  * s;
+                look_cin_x = keyframes_outro[k].look_x + (keyframes_outro[k + 1].look_x - keyframes_outro[k].look_x) * s;
+                look_cin_y = keyframes_outro[k].look_y + (keyframes_outro[k + 1].look_y - keyframes_outro[k].look_y) * s;
+                look_cin_z = keyframes_outro[k].look_z + (keyframes_outro[k + 1].look_z - keyframes_outro[k].look_z) * s;
+                duende_x   = keyframes_outro[k].duende_px;
+                duende_z   = keyframes_outro[k].duende_pz;
+                break;
+            }
+        }
+
+        if (tiempo_salida >= 15.0f) {
+            salida_cinematica = 0;
+            juego_terminado = 1;
+            gano_juego = 1;
+        }
+
+        glutPostRedisplay();
+        glutTimerFunc(50, actualizar_juego, 0);
+        return;
+    }
+
+    if (!juego_terminado) {
         tiempo_restante -= 0.05f;
         if (tiempo_restante <= 0.0f) {
             tiempo_restante = 0.0f;
@@ -1961,10 +2101,10 @@ void actualizar_juego (int valor)
             ir_expresion(rostro_feliz);
             printf("\n--- Tiempo Agotado, PumpkinHead ha Ganado. Presiona R para reiniciar ---\n");
         }
-        
-        if (villano_aturdido > 0.0f) {
+
+        if(villano_aturdido > 0.0f) {
             villano_aturdido -= 0.05f;
-            if (villano_aturdido <= 0.0f) {
+            if(villano_aturdido <= 0.0f) {
                 villano_aturdido = 0.0f;
                 ir_expresion(restaurar_base);
                 printf("PumpkinHead se recupero\n");
@@ -1978,33 +2118,36 @@ void actualizar_juego (int valor)
                 angulo_villano = -48.0f;
                 sentido_villano = 1;
             }
-//Angulo desde pumpkinhead al duende
+
             float dx = duende_x - 0.0f;
             float dz = duende_z - (-14.5f);
             float angulo_duende = atan2f(dx, dz) * (180.0f / 3.14159265f);
             float diferencia = fabsf(angulo_duende - angulo_villano);
 
-            //tiempo de gracia 2s 
             if (tiempo_restante < 87.0f && diferencia < 9.0f && dz > 0.0f && dz < 25.5f) {
-                if(!duende_cubierto()) {
+                if (!duende_cubierto()) {
                     juego_terminado = 1;
                     gano_juego = 0;
                     ir_expresion(rostro_enojado);
-                    printf("\n Te descubrio PumpkinHead!.\n");
+                    printf("\nTe descubrio PumpkinHead\n");
                 }
             }
         }
-// Se verifica si se entregaron los 5 regalos
-        if (regalos_entregados >= 5) {
-            juego_terminado = 1;
-            gano_juego = 1;
+
+        if (regalos_entregados >= 5 && !salida_cinematica) {
+            salida_cinematica = 1;
+            tiempo_salida = 0.0f;
+            villano_aturdido = 99.0f;
+            duende_rot_y = 0.0f;
             ir_expresion(rostro_triste);
-            printf("\n Winner Winner Chicken Dinner! Presiona R para jugar de nuevo.\n");
+            strcpy(subtitulo_act, "Lo lograste! Recuperaste los 5 regalos ");
+            printf("\n Victoria! Iniciando cinematica..\n");
         }
     }
     glutPostRedisplay();
     glutTimerFunc(50, actualizar_juego, 0);
 }
+
 
 void dibuja_texto(float x, float y, const char *texto, void *fuente)
 {
@@ -2012,16 +2155,6 @@ void dibuja_texto(float x, float y, const char *texto, void *fuente)
     for (const char *c = texto; *c != '\0'; c++) {
         glutBitmapCharacter(fuente, *c);
     }
-}
-
-void dibuja_texto_centrado(float y, const char *texto, void *fuente)
-{
-    int ancho_px = glutBitmapLength(fuente, (const unsigned char *)texto);
-    int win_w = glutGet(GLUT_WINDOW_WIDTH);
-    if (win_w <= 0) win_w = 1280;
-    float x = 0.5f - ((float)ancho_px / (2.0f * (float)win_w));
-    if (x < 0.02f) x = 0.02f;
-    dibuja_texto(x, y, texto, fuente);
 }
 
 void dibuja_hud(void)
@@ -2041,6 +2174,36 @@ void dibuja_hud(void)
 //transparencias para el hud
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    if (entrada_cinematica || salida_cinematica) {
+        glColor4f(0.04f, 0.06f, 0.12f, 0.82f);
+        glBegin(GL_QUADS);
+            glVertex2f(0.0f, 0.00f);
+            glVertex2f(1.0f, 0.00f);
+            glVertex2f(1.0f, 0.14f);
+            glVertex2f(0.0f, 0.14f);
+        glEnd();
+
+        char sub_info[140];
+        glColor3f(1.0f, 0.88f, 0.30f);
+        dibuja_texto(0.04f, 0.08f, subtitulo_act, GLUT_BITMAP_HELVETICA_18);
+
+        glColor3f(0.82f, 0.88f, 0.96f);
+        if (entrada_cinematica) {
+            sprintf(sub_info, "Cinematica Intro: %.0f / 95s   [Presiona ENTER para saltar al juego]", tiempo_entrada);
+        } else {
+            sprintf(sub_info, "Cinematica final de victoria: %.0f / 15s", tiempo_salida);
+        }
+        dibuja_texto(0.04f, 0.03f, sub_info, GLUT_BITMAP_HELVETICA_12);
+
+        glDisable(GL_BLEND);
+        glPopMatrix();
+        glMatrixMode(GL_PROJECTION);
+        glPopMatrix();
+        glMatrixMode(GL_MODELVIEW);
+        glEnable(GL_DEPTH_TEST);
+        return;
+    }
 
  //La barra superior 
     glColor4f(0.05f, 0.08f, 0.14f, 0.78f);
@@ -2103,7 +2266,7 @@ void dibuja_hud(void)
     
 
     glColor3f(gano_juego ? 0.30f : 1.0f, gano_juego ? 1.0f : 0.32f, 0.32f);
-        dibuja_texto(0.24f, 0.51f,
+        dibuja_texto(gano_juego ? 0.25f : 0.35f, 0.51f,
             gano_juego ? "Winner Winner Chicken Dinner! Rescataste los 5 Regalos!"
                   : "Perdiste! PumpkinHead te descubrio!",
             GLUT_BITMAP_TIMES_ROMAN_24);
@@ -2128,7 +2291,11 @@ void display(void)
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
-    if (camara_panoramica) {
+    if (entrada_cinematica || salida_cinematica) {
+        gluLookAt(cam_cin_x, cam_cin_y, cam_cin_z,
+                  look_cin_x, look_cin_y, look_cin_z,
+                  0.0f, 1.0f, 0.0f); 
+    } else if (camara_panoramica) {
         gluLookAt(0.0f, 6.5f, 17.5f,
                   0.0f, 1.2f, -4.0f,
                   0.0f, 1.0f, 0.0f);
@@ -2179,6 +2346,20 @@ void reshape(int w, int h)
 // Teclado
 void keyboard(unsigned char key, int x, int y)
 {
+    if (entrada_cinematica) {
+        if (key == 13) {
+            iniciar_juego_cinematica();
+            glutPostRedisplay();
+        } else if (key == 'q' || key == 'Q' || key == 27) {
+            exit (0);
+        }
+        return;
+    }
+    if (salida_cinematica) {
+        if (key == 'q' || key == 'Q' || key == 27) exit(0);
+        return;
+    }
+
     if (juego_terminado && key != 'r' && key != 'R' && key != 'q' && key != 'Q' && key != 27) {
         return;
     }
@@ -2313,6 +2494,7 @@ void keyboard(unsigned char key, int x, int y)
 
             duende_x = 0.0f;
             duende_z = 8.5f;
+            duende_rot_y = 180.0f;
             duende_agachado = 0;
             regalos_en_mano = 0;
             regalos_entregados = 0;
@@ -2320,10 +2502,11 @@ void keyboard(unsigned char key, int x, int y)
             tiempo_restante = 90.0f;
             juego_terminado = 0;
             gano_juego = 0;
-            angulo_villano = -45.0f;
             villano_aturdido = 0.0f;
             sentido_villano = 1;
             angulo_villano = -45.0f;
+            salida_cinematica = 0;
+            tiempo_salida = 0.0f;
             ir_expresion(restaurar_base);
             inicializar_objetos();
             printf("Vista reiniciada\n");
