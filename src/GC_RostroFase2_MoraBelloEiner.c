@@ -155,7 +155,8 @@ float tiempo_restante = 90.0f;
 int juego_terminado = 0; // 0 = jugando , 1 = finalizado
 int gano_juego = 0; // 1 =  victoria,  0 = derrota
 
-
+int menu_principal = 1;
+int juego_pausado = 0;
 int entrada_cinematica = 1;
 float tiempo_entrada = 0.0f;
 int salida_cinematica = 0;
@@ -1998,6 +1999,11 @@ void iniciar_juego_cinematica(void)
 
 void actualizar_juego(int valor)
 {
+    if (menu_principal || juego_pausado) {
+        glutTimerFunc(50, actualizar_juego, 0);
+        return;
+    }
+
     static int ultimo_k = -1;
 
     if(entrada_cinematica) {
@@ -2028,7 +2034,7 @@ void actualizar_juego(int valor)
                     strcpy(subtitulo_act, "Nochebuena en el Polo Norte.. La paz esta por romperse");
                 } else if (k == 1) {
                     ir_expresion(rostro_feliz);
-                    strcpy(subtitulo_act, "PumpkinHead ha despertado y robo los 5 regalos navidenos");
+                    strcpy(subtitulo_act, "PumpkinHead ha despertado y robo los 5 regalos navideños ");
                 } else if (k == 2) {
                     ir_expresion(rostro_enojado);
                     strcpy(subtitulo_act, "Su luz vigila el campo. Si te ilumina de pie, perderas");
@@ -2175,6 +2181,51 @@ void dibuja_hud(void)
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
+    if(menu_principal) {
+        glColor4f(0.03f, 0.05f, 0.12f, 0.88f);
+        glBegin(GL_QUADS);
+            glVertex2f(0.18f, 0.25f);
+            glVertex2f(0.82f, 0.25f);
+            glVertex2f(0.82f, 0.78f);
+            glVertex2f(0.18f, 0.78f);
+        glEnd();
+
+        glColor3f(1.0f, 0.65f, 0.15f);
+        dibuja_texto(0.28f, 0.68f, "PumpkinHead: El rescate navdeño", GLUT_BITMAP_TIMES_ROMAN_24);
+
+        glColor3f(1.0f, 1.0f, 1.0f);
+        dibuja_texto(0.32f, 0.56f, "[1]  Iniciar cinematica ", GLUT_BITMAP_HELVETICA_18);
+        dibuja_texto(0.32f, 0.48f, "[2]  Ir al juego", GLUT_BITMAP_HELVETICA_18);
+        dibuja_texto(0.32f, 0.40f, "[ESC] Salir del juego", GLUT_BITMAP_HELVETICA_18);
+
+        glColor3f(0.75f, 0.88f, 1.0f);
+        dibuja_texto(0.27f, 0.30f, "Durante el juego: WASD Mover | C Agacharse | F Bola | P Pausa", GLUT_BITMAP_HELVETICA_12);
+
+        glDisable(GL_BLEND);
+        glPopMatrix();
+        glMatrixMode(GL_PROJECTION);
+        glPopMatrix();
+        glMatrixMode(GL_MODELVIEW);
+        glEnable(GL_DEPTH_TEST);
+        return;
+    }
+    if (juego_pausado) {
+        glColor4f(0.04f, 0.06f, 0.12f, 0.82f);
+        glBegin(GL_QUADS);
+          glVertex2f(0.30f, 0.44f);
+          glVertex2f(0.70f, 0.44f);
+          glVertex2f(0.70f, 0.58f);
+          glVertex2f(0.30f, 0.58f);
+        glEnd();
+        glColor3f(1.0f, 0.88f, 0.25f);
+        dibuja_texto(0.42f, 0.51f, "Juego en pausa", GLUT_BITMAP_TIMES_ROMAN_24);
+        glColor3f(1.0f, 1.0f, 1.0f);
+        dibuja_texto(0.36f, 0.46f, "Presiona P para reanudar", GLUT_BITMAP_HELVETICA_18);
+    }
+
+
+
+
     if (entrada_cinematica || salida_cinematica) {
         glColor4f(0.04f, 0.06f, 0.12f, 0.82f);
         glBegin(GL_QUADS);
@@ -2253,7 +2304,7 @@ void dibuja_hud(void)
 
     //Controles
     glColor3f(0.85f, 0.92f, 1.0f);
-    dibuja_texto(0.03f, 0.02f, "WASD: Movimiento | C: Agacharse (detras de un monticulo) | F: Lanzar bola de nieve | V: Camara | R: Reinicir", GLUT_BITMAP_HELVETICA_12);
+    dibuja_texto(0.03f, 0.02f, "WASD: Movimiento | C: Agacharse (detras de un monticulo) | F: Lanzar bola de nieve | V: Camara | R: Reiniciar", GLUT_BITMAP_HELVETICA_12);
 
     if(juego_terminado) {
         glColor4f(0.04f, 0.06f, 0.12f, 0.85f);
@@ -2346,6 +2397,30 @@ void reshape(int w, int h)
 // Teclado
 void keyboard(unsigned char key, int x, int y)
 {
+
+    if (menu_principal) {
+        if(key == '1') {
+            menu_principal = 0;
+            entrada_cinematica = 1;
+            tiempo_entrada = 0.0f;
+        } else if (key == 2 || key == 13) {
+            menu_principal = 0;
+            iniciar_juego_cinematica();
+        } else if (key == 'q' || key == 'Q' || key == 27) {
+            exit(0);
+        }
+        glutPostRedisplay();
+        return;
+    }
+    if (key == 'p' || key == 'P') {
+        juego_pausado = !juego_pausado;
+        glutPostRedisplay();
+        return;
+    }
+    if (juego_pausado && key != 'q' && key != 'Q' && key != 27) {
+        return;
+    }
+
     if (entrada_cinematica) {
         if (key == 13) {
             iniciar_juego_cinematica();
